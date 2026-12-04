@@ -21,7 +21,8 @@ daymet_dir = raw / "daymet"
 models_dir = root / "models"
 
 # ---------------- Time period ----------------
-wys = [2021]   # water years; expand to list(range(2017, 2026)) later
+wys = list(range(2017, 2026))   # WY2017 is downloaded but dropped in 02b: fall 2016 has too
+                                     # few passes (18 granules) to build a snow-free reference
 
 
 def windows(wy):
@@ -46,12 +47,13 @@ hucs = {   # HUC-8 training basins
 }
 cw_huc = "16020204"   # Jordan basin, which contains the Cottonwood canyons
 cw_ids = ["160202040201", "160202040202"]   # Big & Little Cottonwood headwaters (canyons only)
+cw_stations = ["766:UT:SNTL", "366:UT:SNTL", "628:UT:SNTL", "1308:UT:SNTL"]   # Snowbird, Brighton, Mill-D North, Atwater
 
 geo = "EPSG:4326"     # lat/lon
 utm = "EPSG:32612"    # UTM zone 12N, meters
 res = 30   # analysis pixel size (m)
 
-min_winters = 1   # usable winters a station needs **set to 3 once all water years are downloaded**     # NEW
+min_winters = 3   # usable winters a station needs **set to 3 once all water years are downloaded**     # NEW
 
 # ---------------- Data Sources ----------------
 tcc_url = ("https://data.fs.usda.gov/geodata/rastergateway/treecanopycover/docs/"
@@ -62,10 +64,9 @@ daymet_url = "https://daymet.ornl.gov/single-pixel/api/data"
 daymet_vars = ["prcp", "tmax", "tmin"]
 # Model Predictors, grouped by data source      #
 radar_feats = ["vv_db", "vh_db", "ratio_db", "dvv", "dvh", "dratio"]
-terrain_feats = ["elev", "slope", "northness", "eastness", "tpi", "canopy"]
+terrain_feats = ["slope", "elev", "northness", "eastness", "tpi", "canopy"]
 climate_feats = ["cum_prcp", "prcp_7d", "pdd"]
 features = radar_feats + terrain_feats + climate_feats
-
 
 # ---------------- Helpers ----------------
 def bbox(layer="region", buf=0.02):

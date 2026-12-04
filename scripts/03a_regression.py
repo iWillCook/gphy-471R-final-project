@@ -10,41 +10,24 @@ Models:
     rf_noradar  random forest on terrain + climate only (tests what radar adds)
     rf_full     random forest on all features (the main model)
 
+Models (defined in model_utils.py):
+    elev_lr     linear regression on elevation only (baseline)
+    mlr         multiple linear regression on all features (baseline)
+    rf_noradar  random forest on terrain + climate only (tests what radar adds)
+    rf_full     random forest on all features (the main model)
+
 Outputs: data/processed/cv_predictions.csv  (out-of-station predictions, every model)
          data/processed/cv_metrics.csv      (RMSE, MAE, bias, R2 per model)
          models/rf_depth.joblib             (rf_full trained on all stations, for mapping)
 """
 
 import joblib
-import numpy as np
 import pandas as pd
-from sklearn.ensemble import RandomForestRegressor
-from sklearn.linear_model import LinearRegression
-from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.model_selection import LeaveOneGroupOut, cross_val_predict
 import config as c
+from model_utils import get_models, make_rf, score
 
 c.make_dirs()
-
-
-def make_rf():
-    """Random forest settings shared by both RF models."""
-    return RandomForestRegressor(
-        n_estimators=500,       # number of trees
-        min_samples_leaf=5,     # each leaf averages at least 5 observations (limits overfitting)
-        random_state=42,        # same result every run
-        n_jobs=-1,              # use all CPU cores
-    )
-
-
-def score(obs, pred):
-    """Error metrics for a set of predictions (cm, except R2)."""
-    return {
-        "rmse": np.sqrt(mean_squared_error(obs, pred)),
-        "mae": mean_absolute_error(obs, pred),
-        "bias": np.mean(pred - obs),    # + = overpredicts, - = underpredicts
-        "r2": r2_score(obs, pred),
-    }
 
 
 # ---------------- Data ----------------
@@ -53,12 +36,7 @@ y = df["depth_cm"]
 groups = df["id"]   # leave out one station at a time
 print(f"{len(df)} observations from {groups.nunique()} stations")
 
-models = {
-    "elev_lr": (LinearRegression(), ["elev"]),
-    "mlr": (LinearRegression(), c.features),
-    "rf_noradar": (make_rf(), c.terrain_feats + c.climate_feats),
-    "rf_full": (make_rf(), c.features),
-}
+models = get_models()
 
 # ---------------- Leave-one-station-out cross-validation ----------------
 cv = LeaveOneGroupOut()

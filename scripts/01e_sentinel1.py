@@ -191,6 +191,9 @@ for wy in c.wys:
         df["wy"] = wy
         tables.append(df)
     granules = pd.concat(tables, ignore_index=True)
+    if granules.empty:
+        print(f"WY{wy}: no granules found, skipping")
+        continue
 
     # Pair each granule with the stations inside it; skip granules with none
     jobs = []
@@ -220,7 +223,9 @@ for wy in c.wys:
                 rows.extend(read_chips(g, sts))
             except Exception as err:
                 print(f"  ! {g['granule']}: {err}")
-
+    if not rows:
+        print(f"WY{wy}: no chips read, nothing saved")
+        continue
     chips = pd.DataFrame(rows)
     chips.to_parquet(out_file, index=False)
     print(f"Saved {len(chips):,} pixel rows to {out_file.name}")
