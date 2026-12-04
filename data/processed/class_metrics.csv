@@ -1,0 +1,3 @@
+model,overall_accuracy,kappa
+rf_noradar,0.78,0.67
+rf_full,0.783,0.674
