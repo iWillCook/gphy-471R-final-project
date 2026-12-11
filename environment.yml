@@ -1,0 +1,24 @@
+name: final-project-directory
+channels:
+  - conda-forge
+dependencies:
+  - python=3.13
+  - pandas=2.3.3       # pinned: metloom needs pandas 2
+  - numpy
+  - scipy
+  - scikit-learn=1.9.1
+  - matplotlib
+  - pyarrow            # parquet (S1 chips)
+  - requests
+  - geopandas
+  - rasterio           # brings GDAL (developed w/ 3.13.3)
+  - rioxarray
+  - xarray
+  - earthaccess
+  - pystac-client
+  - odc-stac
+  - planetary-computer
+  - pygeohydro
+  - pip
+  - pip:
+      - metloom==0.10.2

@@ -3,12 +3,12 @@
 __pycache__/
 cache/
 .DS_Store
-
 test
 
 # Large downloads the scripts can regenerate
 data/raw/dem/
 data/raw/canopy/*.zip
+data/raw/canopy/*.part
 data/raw/sentinel1/
 
 # Earthdata credentials

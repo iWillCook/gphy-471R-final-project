@@ -1,5 +1,5 @@
 """
-05f_maps_class.py
+05f_map_class.py
 Fig 8: Cottonwood depth class map (RF classifier, 04d band 2), 1 panel per map date, over a hillshade.
 Classes = depth terciles from 03d (cutoffs read from rf_class.joblib). Panel titles: share of predicted px per class.
 Gray = flagged px (layover/shadow, wet snow, no radar); triangles = Cottonwood SNOTEL stations.
