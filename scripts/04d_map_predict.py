@@ -3,7 +3,8 @@
 Build the 15 predictors for every 30 m px in the Cottonwood map area on each map date; predict depth
 (rf_depth + mlr_depth) + depth class (rf_class).
 Radar: same steps as 02b (mask, 3x3 linear mean w/ >= 5 valid px, dB, VH/VV, change from mean of fall passes).
-Terrain: terrain_cw.tif (02d). Climate: Daymet cells (04c) -> add_features() (02c) -> each px takes nearest cell.
+Terrain: terrain_cw.tif (02d). Climate: Daymet cells (04c) -> add_features() (02c) -> linear interpolation
+between cell centres onto the 30 m grid (nearest cell would leave 1 km blocks in the maps).
 Flagged (not predicted): layover/shadow, wet snow (02e rule but Daymet temp, no SNOTEL off-station), no radar.
 Outside cw_area = no data.
 Out: data/processed/maps/map_{date}.tif (bands: depth_cm (RF), depth_class, flag, mlr_depth_cm)
@@ -21,8 +22,9 @@ import pandas as pd
 import rasterio
 from pyproj import Transformer
 from rasterio.features import geometry_mask
+from scipy.interpolate import LinearNDInterpolator
 from scipy.ndimage import uniform_filter
-from scipy.spatial import cKDTree
+from scipy.spatial import Delaunay
 import config as c
 
 # File names start w/ a number -> importlib
@@ -76,23 +78,12 @@ def snow_free_ref(dates):
     return ref_vv, ref_vh
 
 
-def nearest_cell(grid, cells):
-    """Nearest Daymet cell centre for every 30 m px. in: grid profile, cells df (x, y in LCC).
-    out: 2-D array of row positions in cells (-1 if > 1 km away)"""
+def pixel_lcc(grid):
+    """Centre of every 30 m px in Daymet LCC. in: grid profile. out: (n_px, 2) array x, y (row-major)"""
     t = grid["transform"]
     cols, rows = np.meshgrid(np.arange(grid["width"]), np.arange(grid["height"]))
-    px, py = t.c + (cols + 0.5) * t.a, t.f + (rows + 0.5) * t.e   # px centres
-    lx, ly = Transformer.from_crs(grid["crs"], daymet_crs, always_xy=True).transform(px.ravel(), py.ravel())
-    dist, idx = cKDTree(cells[["x", "y"]].values).query(np.column_stack([lx, ly]))
-    idx[dist > 1000] = -1
-    return idx.reshape(rows.shape)
-
-
-def on_grid(values, idx):
-    """1 value per Daymet cell -> 30 m grid. in: values (cells order), idx. out: 2-D array"""
-    out = np.asarray(values, dtype="float64")[np.clip(idx, 0, None)]
-    out[idx < 0] = np.nan
-    return out
+    return np.column_stack(Transformer.from_crs(grid["crs"], daymet_crs, always_xy=True).transform(
+        (t.c + (cols + 0.5) * t.a).ravel(), (t.f + (rows + 0.5) * t.e).ravel()))
 
 
 def main():
@@ -116,7 +107,9 @@ def main():
     dm = pd.read_csv(c.daymet_dir / f"daymet_grid_wy{c.map_wy}.csv", parse_dates=["date"])
     cells = dm.drop_duplicates("cell")[["cell", "x", "y"]].reset_index(drop=True)
     clim = add_features(dm.rename(columns={"cell": "id"})[["id", "date", "prcp", "tmax", "tmin"]])
-    idx = nearest_cell(grid, cells)
+    tri = Delaunay(cells[["x", "y"]].values)   # triangles between cell centres, built once
+    pix = pixel_lcc(grid)
+    clim_cols = c.climate_feats + ["tmin" if orbit == "desc" else "tmax"]   # last = temp for wet rule
 
     # ---------------- Snow-free ref ----------------
     scenes = pd.read_csv(s1_maps / "scenes.csv")
@@ -135,10 +128,11 @@ def main():
         f["dratio"] = f["ratio_db"] - (ref_vh_db - ref_vv_db)
         f |= {k: terrain[k] for k in c.terrain_feats}
 
-        # Climate on this date, in cells order
+        # Climate on this date: cell values (cells order) -> linear interp to px (NaN outside cell hull)
         day = clim[clim["date"] == pd.Timestamp(date)].set_index("id").reindex(cells["cell"])
-        f |= {k: on_grid(day[k], idx) for k in c.climate_feats}
-        temp = on_grid(day["tmin" if orbit == "desc" else "tmax"], idx)
+        vals = LinearNDInterpolator(tri, day[clim_cols].values)(pix).reshape(*shape, len(clim_cols))
+        f |= {k: vals[..., i] for i, k in enumerate(c.climate_feats)}
+        temp = vals[..., -1]
 
         # Flags (later overwrite earlier: layover/shadow wins)
         x = np.column_stack([f[k].ravel() for k in reg["features"]])
