@@ -1,28 +1,34 @@
 """
 model_utils.py
-Model settings and scoring shared by the 03 scripts - every script
-builds and scores the models the same way.
+Shared model settings + scoring for the 03 scripts (helper module, not run directly).
 """
 
 import numpy as np
-from sklearn.ensemble import RandomForestRegressor
+from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 from sklearn.linear_model import LinearRegression
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 import config as c
 
+rf_settings = {
+    "n_estimators": 500,     # trees
+    "min_samples_leaf": 5,   # >= 5 obs per leaf, limits overfitting
+    "random_state": 42,      # reproducible
+    "n_jobs": -1,            # all cores
+}
+
 
 def make_rf():
-    """Random forest settings shared by both RF models."""
-    return RandomForestRegressor(
-        n_estimators=500,       # number of trees
-        min_samples_leaf=5,     # each leaf averages at least 5 observations (limits overfitting)
-        random_state=42,        # same result every run
-        n_jobs=-1,              # use all CPU cores
-    )
+    """RF regressor w/ shared settings. out: unfitted RandomForestRegressor"""
+    return RandomForestRegressor(**rf_settings)
+
+
+def make_rfc():
+    """RF classifier w/ same settings as regressor. out: unfitted RandomForestClassifier"""
+    return RandomForestClassifier(**rf_settings)
 
 
 def get_models():
-    """The four regression models: name -> (model, feature list)."""
+    """The 4 regression models. out: {name: (unfitted model, feature list)}"""
     return {
         "elev_lr": (LinearRegression(), ["elev"]),
         "mlr": (LinearRegression(), c.features),
@@ -32,10 +38,10 @@ def get_models():
 
 
 def score(obs, pred):
-    """Error metrics for a set of predictions (cm, except R2)."""
+    """Error metrics. in: observed, predicted (cm). out: {rmse, mae, bias, r2} (cm except r2)"""
     return {
         "rmse": np.sqrt(mean_squared_error(obs, pred)),
         "mae": mean_absolute_error(obs, pred),
-        "bias": np.mean(pred - obs),    # + = overpredicts, - = underpredicts
+        "bias": np.mean(pred - obs),   # + overpredicts, - underpredicts
         "r2": r2_score(obs, pred),
     }

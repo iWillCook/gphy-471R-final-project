@@ -1,65 +1,46 @@
 """
 03a_regression.py
-Predict SNOTEL snow depth with a random forest and compare it to simpler
-models using leave-one-station-out cross-validation: each station is
-predicted by a model trained only on the other stations.
-
-Models:
-    elev_lr     linear regression on elevation only (baseline)
-    mlr         multiple linear regression on all features (baseline)
-    rf_noradar  random forest on terrain + climate only (tests what radar adds)
-    rf_full     random forest on all features (the main model)
-
-Models (defined in model_utils.py):
-    elev_lr     linear regression on elevation only (baseline)
-    mlr         multiple linear regression on all features (baseline)
-    rf_noradar  random forest on terrain + climate only (tests what radar adds)
-    rf_full     random forest on all features (the main model)
-
-Outputs: data/processed/cv_predictions.csv  (out-of-station predictions, every model)
-         data/processed/cv_metrics.csv      (RMSE, MAE, bias, R2 per model)
-         models/rf_depth.joblib             (rf_full trained on all stations, for mapping)
+Leave-one-station-out CV: each station predicted by models trained only on the other stations.
+Models (model_utils.py): elev_lr (elev only), mlr (all feats), rf_noradar (terrain + climate), rf_full (all, main).
+Out: data/processed/cv_predictions.csv (out-of-station preds, every model)
+     data/processed/cv_metrics.csv     (RMSE, MAE, bias, R2 per model)
+     models/rf_depth.joblib, models/mlr_depth.joblib (fit on all stations, for maps)
 """
 
 import joblib
 import pandas as pd
 from sklearn.model_selection import LeaveOneGroupOut, cross_val_predict
 import config as c
-from model_utils import get_models, make_rf, score
+from model_utils import get_models, score
 
 c.make_dirs()
 
-
 # ---------------- Data ----------------
 df = pd.read_csv(c.processed / "model_table.csv", parse_dates=["date"])
-y = df["depth_cm"]
-groups = df["id"]   # leave out one station at a time
+y, groups = df["depth_cm"], df["id"]   # groups: leave out 1 station at a time
 print(f"{len(df)} observations from {groups.nunique()} stations")
-
 models = get_models()
 
-# ---------------- Leave-one-station-out cross-validation ----------------
-cv = LeaveOneGroupOut()
+# ---------------- LOSO CV ----------------
 preds = df[["id", "name", "date", "depth_cm"]].copy()
 results = []
 for name, (model, cols) in models.items():
-    preds[name] = cross_val_predict(model, df[cols], y, groups=groups, cv=cv)
+    preds[name] = cross_val_predict(model, df[cols], y, groups=groups, cv=LeaveOneGroupOut())
     results.append({"model": name, "n_features": len(cols), **score(y, preds[name])})
     print(f"  {name} done")
 
 metrics = pd.DataFrame(results)
 print("\nLeave-one-station-out results (cm):")
 print(metrics.round(2).to_string(index=False))
+rmse = metrics.set_index("model")["rmse"]
+print(f"\nRadar effect: RMSE {rmse['rf_noradar']:.1f} -> {rmse['rf_full']:.1f} cm "
+      f"({rmse['rf_noradar'] - rmse['rf_full']:+.1f} cm)")
 
-gain = metrics.set_index("model")["rmse"]
-print(f"\nRadar effect: RMSE {gain['rf_noradar']:.1f} cm without radar -> "
-      f"{gain['rf_full']:.1f} cm with radar ({gain['rf_noradar'] - gain['rf_full']:+.1f} cm)")
-
-preds.round(2).to_csv(c.processed / "cv_predictions.csv", index=False)
+preds.round({k: 2 for k in ["depth_cm"] + list(models)}).to_csv(c.processed / "cv_predictions.csv", index=False)
 metrics.round(3).to_csv(c.processed / "cv_metrics.csv", index=False)
 
-# ---------------- Final model for mapping ----------------
-# Train rf_full on ALL stations and save it with its feature list
-final = make_rf().fit(df[c.features], y)
-joblib.dump({"model": final, "features": c.features}, c.models_dir / "rf_depth.joblib")
-print(f"\nSaved final model to models/rf_depth.joblib")
+# ---------------- Final models for maps (all stations) ----------------
+for name, file in [("rf_full", "rf_depth.joblib"), ("mlr", "mlr_depth.joblib")]:
+    model, cols = models[name]
+    joblib.dump({"model": model.fit(df[cols], y), "features": cols}, c.models_dir / file)
+    print(f"Saved {name} to models/{file}")
