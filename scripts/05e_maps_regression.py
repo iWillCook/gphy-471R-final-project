@@ -1,5 +1,5 @@
 """
-05e_maps.py
+05e_maps_regression.py
 Figs 5-7: Cottonwood snow depth maps, 1 panel per map date, over a hillshade.
   fig5_map_rf   RF depth (04d band 1)
   fig6_map_mlr  MLR depth (04d band 4)
